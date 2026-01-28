@@ -1,0 +1,1523 @@
+# =============================================================================
+# MegaETH Wallet Tracker - GraphQL Schema
+# Production-ready schema for comprehensive wallet analytics
+# =============================================================================
+
+# =============================================================================
+# CORE ENTITIES
+# =============================================================================
+
+"""
+Wallet entity - Central entity tracking all wallet-level metrics and aggregations
+"""
+type Wallet {
+  id: ID! # Wallet address (lowercase)
+  
+  # Transaction Counts
+  transactionsIn: BigInt!
+  transactionsOut: BigInt!
+  totalTransactions: BigInt!
+  
+  # First Activity
+  firstTransactionHash: String
+  firstTransactionTimestamp: BigInt
+  firstTransactionBlock: BigInt
+  
+  # Gas & Fees (in wei)
+  totalGasUsed: BigInt!
+  totalFeesSpent: BigInt! # gasUsed * gasPrice
+  
+  # Token Holdings
+  tokenCount: Int!
+  nftCount: Int!
+  
+  # Trading Activity
+  tradeCount: BigInt!
+  
+  # Bridge Activity
+  totalBridgedETH: BigInt! # Total ETH bridged to MegaETH
+  bridgeTransactionCount: BigInt!
+  
+  # DeFi Positions
+  activeLiquidityPositions: Int! # Active LP positions
+  activeLendingPositions: Int! # Active supply/borrow positions
+  activeStakingPositions: Int! # Active staking positions
+  activeVaultPositions: Int! # Active vault deposits
+  activePerpPositions: Int! # Active perpetual/derivatives positions
+  totalDefiPositions: Int! # Sum of all active positions
+  
+  # DeFi Value (in USD, requires external price feeds)
+  totalLiquidityValueUSD: BigDecimal
+  totalLendingSupplyUSD: BigDecimal
+  totalLendingBorrowUSD: BigDecimal
+  totalStakingValueUSD: BigDecimal
+  totalVaultValueUSD: BigDecimal
+  totalDefiValueUSD: BigDecimal # Sum of all DeFi value
+  
+  # Perpetual Trading Stats
+  totalPerpVolumeUSD: BigDecimal # Lifetime perp trading volume
+  totalPerpPnLUSD: BigDecimal # Lifetime realized PnL
+  totalPerpFeesUSD: BigDecimal # Lifetime fees paid
+  totalPerpLiquidations: Int! # Number of times liquidated
+  
+  # Timestamps
+  lastActivityTimestamp: BigInt!
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  transactions: [Transaction!]! @derivedFrom(field: "wallet")
+  tokenBalances: [TokenBalance!]! @derivedFrom(field: "wallet")
+  nftBalances: [NFTBalance!]! @derivedFrom(field: "wallet")
+  trades: [Trade!]! @derivedFrom(field: "wallet")
+  bridgeTransactions: [BridgeTransaction!]! @derivedFrom(field: "wallet")
+  dailyActivities: [DailyActivity!]! @derivedFrom(field: "wallet")
+  weeklyActivities: [WeeklyActivity!]! @derivedFrom(field: "wallet")
+  monthlyActivities: [MonthlyActivity!]! @derivedFrom(field: "wallet")
+  
+  # DeFi Position Relations
+  liquidityPositions: [LiquidityPosition!]! @derivedFrom(field: "wallet")
+  lendingPositions: [LendingPosition!]! @derivedFrom(field: "wallet")
+  stakingPositions: [StakingPosition!]! @derivedFrom(field: "wallet")
+  vaultPositions: [VaultPosition!]! @derivedFrom(field: "wallet")
+  perpPositions: [PerpPosition!]! @derivedFrom(field: "wallet")
+  perpTrades: [PerpTrade!]! @derivedFrom(field: "wallet")
+}
+
+"""
+Transaction entity - Individual transaction records
+"""
+type Transaction {
+  id: ID! # txHash-logIndex or txHash for native transfers
+  
+  wallet: Wallet!
+  
+  # Direction
+  direction: TransactionDirection! # IN or OUT
+  
+  # Transaction Details
+  hash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  
+  from: String!
+  to: String!
+  value: BigInt! # Native ETH value in wei
+  
+  # Gas Info
+  gasUsed: BigInt!
+  gasPrice: BigInt!
+  fee: BigInt! # gasUsed * gasPrice
+  
+  # Token Transfer Info (if applicable)
+  tokenAddress: String
+  tokenAmount: BigInt
+  tokenType: TokenType # ERC20, ERC721, ERC1155
+  tokenId: BigInt # For NFTs
+  
+  # Metadata
+  transactionType: TransactionType!
+  
+  createdAt: BigInt!
+}
+
+enum TransactionDirection {
+  IN
+  OUT
+}
+
+enum TransactionType {
+  NATIVE_TRANSFER
+  TOKEN_TRANSFER
+  NFT_TRANSFER
+  SWAP
+  BRIDGE
+  CONTRACT_CALL
+  OTHER
+}
+
+enum TokenType {
+  ERC20
+  ERC721
+  ERC1155
+}
+
+# =============================================================================
+# TOKEN ENTITIES
+# =============================================================================
+
+"""
+Token entity - ERC20 token metadata and pricing
+"""
+type Token {
+  id: ID! # Token contract address (lowercase)
+  
+  # Metadata
+  name: String
+  symbol: String
+  decimals: Int
+  
+  # Pricing (updated externally or via oracle events)
+  priceUSD: BigDecimal
+  priceETH: BigDecimal
+  lastPriceUpdate: BigInt
+  
+  # Stats
+  totalHolders: Int!
+  totalTransfers: BigInt!
+  
+  # Flags
+  isUSDM: Boolean! # Special flag for USDM tracking
+  isVerified: Boolean!
+  
+  # Relations
+  balances: [TokenBalance!]! @derivedFrom(field: "token")
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+TokenBalance entity - Wallet's ERC20 token holdings
+"""
+type TokenBalance {
+  id: ID! # walletAddress-tokenAddress
+  
+  wallet: Wallet!
+  token: Token!
+  
+  balance: BigInt!
+  balanceFormatted: BigDecimal # balance / 10^decimals
+  valueUSD: BigDecimal # balance * priceUSD
+  valueETH: BigDecimal
+  
+  # Activity
+  transferCount: BigInt!
+  lastTransferTimestamp: BigInt
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+# =============================================================================
+# NFT ENTITIES
+# =============================================================================
+
+"""
+NFTCollection entity - NFT collection metadata and floor price
+"""
+type NFTCollection {
+  id: ID! # Collection contract address (lowercase)
+  
+  # Metadata
+  name: String
+  symbol: String
+  tokenStandard: TokenType! # ERC721 or ERC1155
+  
+  # Pricing
+  floorPriceETH: BigDecimal
+  floorPriceUSD: BigDecimal
+  lastPriceUpdate: BigInt
+  
+  # Stats
+  totalSupply: BigInt
+  holderCount: Int!
+  
+  # External
+  imageUrl: String
+  externalUrl: String
+  
+  # Relations
+  nfts: [NFT!]! @derivedFrom(field: "collection")
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+NFT entity - Individual NFT metadata
+"""
+type NFT {
+  id: ID! # collectionAddress-tokenId
+  
+  collection: NFTCollection!
+  tokenId: BigInt!
+  
+  # Metadata
+  name: String
+  description: String
+  imageUrl: String
+  animationUrl: String
+  externalUrl: String
+  attributes: String # JSON string of attributes
+  
+  # Pricing
+  lastSalePriceETH: BigDecimal
+  lastSalePriceUSD: BigDecimal
+  lastSaleTimestamp: BigInt
+  
+  # Current Owner
+  owner: String
+  
+  # ERC1155 specific
+  totalSupply: BigInt # For ERC1155
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+NFTBalance entity - Wallet's NFT holdings
+"""
+type NFTBalance {
+  id: ID! # walletAddress-collectionAddress-tokenId
+  
+  wallet: Wallet!
+  collection: NFTCollection!
+  nft: NFT!
+  
+  # Balance (1 for ERC721, variable for ERC1155)
+  balance: BigInt!
+  
+  # Value
+  estimatedValueETH: BigDecimal # Based on floor price
+  estimatedValueUSD: BigDecimal
+  
+  acquiredTimestamp: BigInt!
+  acquiredTxHash: String!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+# =============================================================================
+# TRADING ENTITIES
+# =============================================================================
+
+"""
+Trade entity - DEX swap transactions
+"""
+type Trade {
+  id: ID! # txHash-logIndex
+  
+  wallet: Wallet!
+  
+  # Transaction Info
+  txHash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  
+  # Trade Details
+  dexName: String # Uniswap, etc.
+  pairAddress: String!
+  
+  # Tokens
+  tokenIn: String!
+  tokenOut: String!
+  amountIn: BigInt!
+  amountOut: BigInt!
+  
+  # Value at time of trade
+  valueUSD: BigDecimal
+  valueETH: BigDecimal
+  
+  # Type
+  tradeType: TradeType!
+  
+  createdAt: BigInt!
+}
+
+enum TradeType {
+  SWAP
+  ADD_LIQUIDITY
+  REMOVE_LIQUIDITY
+}
+
+# =============================================================================
+# BRIDGE ENTITIES
+# =============================================================================
+
+"""
+BridgeTransaction entity - ETH bridge transactions to/from MegaETH
+"""
+type BridgeTransaction {
+  id: ID! # txHash-logIndex
+  
+  wallet: Wallet!
+  
+  # Transaction Info
+  txHash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  
+  # Bridge Details
+  direction: BridgeDirection!
+  
+  l1Token: String # null for native ETH
+  l2Token: String
+  amount: BigInt!
+  
+  # Status
+  status: BridgeStatus!
+  
+  # Value
+  valueUSD: BigDecimal
+  valueETH: BigDecimal
+  
+  createdAt: BigInt!
+}
+
+enum BridgeDirection {
+  DEPOSIT # L1 -> L2
+  WITHDRAWAL # L2 -> L1
+}
+
+enum BridgeStatus {
+  PENDING
+  FINALIZED
+  FAILED
+}
+
+# =============================================================================
+# DEFI POSITION ENTITIES
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# LIQUIDITY POSITIONS (Uniswap V2/V3, etc.)
+# -----------------------------------------------------------------------------
+
+"""
+LiquidityPool entity - DEX liquidity pool metadata
+"""
+type LiquidityPool {
+  id: ID! # Pool/pair contract address (lowercase)
+  
+  # Pool Info
+  protocol: String! # "UniswapV2", "UniswapV3", etc.
+  poolType: LiquidityPoolType!
+  
+  # Tokens
+  token0: String!
+  token1: String!
+  token0Symbol: String
+  token1Symbol: String
+  token0Decimals: Int
+  token1Decimals: Int
+  
+  # V3 Specific
+  fee: Int # Fee tier (500, 3000, 10000 for V3)
+  tickSpacing: Int
+  
+  # Reserves/Liquidity
+  reserve0: BigInt
+  reserve1: BigInt
+  totalLiquidity: BigInt
+  
+  # Pricing
+  token0PriceUSD: BigDecimal
+  token1PriceUSD: BigDecimal
+  tvlUSD: BigDecimal
+  
+  # Stats
+  totalPositions: Int!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  positions: [LiquidityPosition!]! @derivedFrom(field: "pool")
+}
+
+enum LiquidityPoolType {
+  UNISWAP_V2
+  UNISWAP_V3
+  CURVE
+  BALANCER
+  OTHER
+}
+
+"""
+LiquidityPosition entity - User's LP position in a pool
+"""
+type LiquidityPosition {
+  id: ID! # walletAddress-poolAddress (V2) or walletAddress-tokenId (V3 NFT)
+  
+  wallet: Wallet!
+  pool: LiquidityPool!
+  
+  # Position Status
+  status: PositionStatus!
+  
+  # V2 LP Token Balance
+  lpTokenBalance: BigInt # For V2-style pools
+  
+  # V3 NFT Position
+  tokenId: BigInt # V3 position NFT ID
+  tickLower: Int # V3 price range lower bound
+  tickUpper: Int # V3 price range upper bound
+  liquidity: BigInt # V3 liquidity amount
+  
+  # Token Amounts (current)
+  amount0: BigInt
+  amount1: BigInt
+  
+  # Unclaimed Fees (V3)
+  feeAmount0: BigInt
+  feeAmount1: BigInt
+  
+  # Value
+  valueUSD: BigDecimal
+  
+  # Entry Info
+  entryTimestamp: BigInt!
+  entryTxHash: String!
+  entryAmount0: BigInt
+  entryAmount1: BigInt
+  entryValueUSD: BigDecimal
+  
+  # Exit Info (if closed)
+  exitTimestamp: BigInt
+  exitTxHash: String
+  exitAmount0: BigInt
+  exitAmount1: BigInt
+  exitValueUSD: BigDecimal
+  
+  # PnL
+  realizedPnLUSD: BigDecimal
+  unrealizedPnLUSD: BigDecimal
+  feesEarnedUSD: BigDecimal
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+LiquidityPositionSnapshot entity - Historical snapshots for position tracking
+"""
+type LiquidityPositionSnapshot {
+  id: ID! # positionId-timestamp
+  
+  position: LiquidityPosition!
+  
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  
+  lpTokenBalance: BigInt
+  liquidity: BigInt
+  amount0: BigInt
+  amount1: BigInt
+  valueUSD: BigDecimal
+  
+  # Cumulative fees at snapshot time
+  cumulativeFees0: BigInt
+  cumulativeFees1: BigInt
+  cumulativeFeesUSD: BigDecimal
+}
+
+# -----------------------------------------------------------------------------
+# LENDING POSITIONS (Aave, Compound style)
+# -----------------------------------------------------------------------------
+
+"""
+LendingProtocol entity - Lending protocol metadata
+"""
+type LendingProtocol {
+  id: ID! # Protocol identifier (e.g., "aave-v3", "compound-v3")
+  
+  name: String!
+  version: String
+  
+  # Contract Addresses
+  poolAddress: String
+  comptrollerAddress: String
+  
+  # Stats
+  totalSupplyUSD: BigDecimal
+  totalBorrowUSD: BigDecimal
+  totalPositions: Int!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  markets: [LendingMarket!]! @derivedFrom(field: "protocol")
+  positions: [LendingPosition!]! @derivedFrom(field: "protocol")
+}
+
+"""
+LendingMarket entity - Individual lending market (aToken, cToken)
+"""
+type LendingMarket {
+  id: ID! # Market token address (aToken/cToken)
+  
+  protocol: LendingProtocol!
+  
+  # Underlying Asset
+  underlyingToken: String!
+  underlyingSymbol: String
+  underlyingDecimals: Int
+  
+  # Market Token
+  marketToken: String! # aToken/cToken address
+  marketSymbol: String
+  
+  # Rates (in ray for Aave, mantissa for Compound)
+  supplyAPY: BigDecimal
+  borrowAPY: BigDecimal
+  
+  # Market Stats
+  totalSupply: BigInt
+  totalBorrow: BigInt
+  totalSupplyUSD: BigDecimal
+  totalBorrowUSD: BigDecimal
+  
+  # Utilization
+  utilizationRate: BigDecimal
+  
+  # Collateral Settings
+  collateralFactor: BigDecimal # LTV
+  liquidationThreshold: BigDecimal
+  liquidationPenalty: BigDecimal
+  isCollateralEnabled: Boolean!
+  isBorrowEnabled: Boolean!
+  
+  # Price
+  priceUSD: BigDecimal
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  positions: [LendingPosition!]! @derivedFrom(field: "market")
+}
+
+"""
+LendingPosition entity - User's lending/borrowing position
+"""
+type LendingPosition {
+  id: ID! # walletAddress-marketAddress
+  
+  wallet: Wallet!
+  protocol: LendingProtocol!
+  market: LendingMarket!
+  
+  # Position Status
+  status: PositionStatus!
+  
+  # Supply Position
+  supplyBalance: BigInt! # In underlying tokens
+  supplyBalanceUSD: BigDecimal
+  supplyShares: BigInt # aToken/cToken balance
+  
+  # Borrow Position
+  borrowBalance: BigInt! # In underlying tokens (includes interest)
+  borrowBalanceUSD: BigDecimal
+  borrowShares: BigInt # Debt shares
+  
+  # Interest Mode (Aave V3)
+  interestRateMode: InterestRateMode
+  
+  # Collateral Status
+  isCollateral: Boolean! # Is this position used as collateral
+  
+  # Rewards
+  unclaimedRewards: BigInt
+  unclaimedRewardsUSD: BigDecimal
+  
+  # Entry Info
+  entryTimestamp: BigInt!
+  firstSupplyTxHash: String
+  firstBorrowTxHash: String
+  
+  # Cumulative Stats
+  totalSupplied: BigInt! # Lifetime supplied
+  totalWithdrawn: BigInt! # Lifetime withdrawn
+  totalBorrowed: BigInt! # Lifetime borrowed
+  totalRepaid: BigInt! # Lifetime repaid
+  
+  # Interest Earned/Paid
+  interestEarned: BigInt
+  interestEarnedUSD: BigDecimal
+  interestPaid: BigInt
+  interestPaidUSD: BigDecimal
+  
+  # Liquidation Info
+  liquidationCount: Int!
+  totalLiquidatedCollateral: BigInt
+  totalLiquidatedDebt: BigInt
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+enum InterestRateMode {
+  NONE
+  STABLE
+  VARIABLE
+}
+
+"""
+LendingPositionHistory entity - Historical lending position events
+"""
+type LendingPositionHistory {
+  id: ID! # txHash-logIndex
+  
+  position: LendingPosition!
+  
+  action: LendingAction!
+  
+  txHash: String!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+  
+  # Amounts
+  amount: BigInt!
+  amountUSD: BigDecimal
+  
+  # Position State After Action
+  supplyBalanceAfter: BigInt
+  borrowBalanceAfter: BigInt
+  
+  createdAt: BigInt!
+}
+
+enum LendingAction {
+  SUPPLY
+  WITHDRAW
+  BORROW
+  REPAY
+  LIQUIDATION
+  ENABLE_COLLATERAL
+  DISABLE_COLLATERAL
+  CLAIM_REWARDS
+}
+
+# -----------------------------------------------------------------------------
+# STAKING POSITIONS
+# -----------------------------------------------------------------------------
+
+"""
+StakingPool entity - Staking pool/contract metadata
+"""
+type StakingPool {
+  id: ID! # Staking contract address
+  
+  # Pool Info
+  name: String
+  protocol: String # "Lido", "RocketPool", etc.
+  stakingType: StakingType!
+  
+  # Staked Token
+  stakingToken: String!
+  stakingTokenSymbol: String
+  stakingTokenDecimals: Int
+  
+  # Reward Token(s)
+  rewardToken: String
+  rewardTokenSymbol: String
+  rewardTokenDecimals: Int
+  
+  # Receipt Token (stETH, rETH, etc.)
+  receiptToken: String
+  receiptTokenSymbol: String
+  
+  # Rates
+  apy: BigDecimal
+  exchangeRate: BigDecimal # receiptToken per stakingToken
+  
+  # Pool Stats
+  totalStaked: BigInt
+  totalStakedUSD: BigDecimal
+  totalStakers: Int!
+  
+  # Lock Period
+  lockPeriod: BigInt # In seconds, 0 if no lock
+  cooldownPeriod: BigInt
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  positions: [StakingPosition!]! @derivedFrom(field: "pool")
+}
+
+enum StakingType {
+  LIQUID_STAKING # Lido, RocketPool
+  LOCKED_STAKING # Fixed lock period
+  FLEXIBLE_STAKING # No lock
+  LP_STAKING # Staking LP tokens
+  GAUGE # Curve gauge style
+  MASTERCHEF # MasterChef style
+  OTHER
+}
+
+"""
+StakingPosition entity - User's staking position
+"""
+type StakingPosition {
+  id: ID! # walletAddress-poolAddress
+  
+  wallet: Wallet!
+  pool: StakingPool!
+  
+  # Position Status
+  status: PositionStatus!
+  
+  # Staked Amount
+  stakedBalance: BigInt!
+  stakedBalanceUSD: BigDecimal
+  
+  # Receipt Token Balance (for liquid staking)
+  receiptTokenBalance: BigInt
+  
+  # Unclaimed Rewards
+  unclaimedRewards: BigInt
+  unclaimedRewardsUSD: BigDecimal
+  
+  # Lock Info
+  lockExpiry: BigInt # Timestamp when unlock available
+  cooldownStart: BigInt # Cooldown start timestamp (for unstaking)
+  
+  # Entry Info
+  entryTimestamp: BigInt!
+  entryTxHash: String!
+  entryAmount: BigInt
+  entryAmountUSD: BigDecimal
+  
+  # Cumulative Stats
+  totalStaked: BigInt! # Lifetime staked
+  totalUnstaked: BigInt! # Lifetime unstaked
+  totalRewardsClaimed: BigInt! # Lifetime rewards claimed
+  totalRewardsClaimedUSD: BigDecimal
+  
+  # PnL
+  stakingRewardsUSD: BigDecimal
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+StakingPositionHistory entity - Historical staking events
+"""
+type StakingPositionHistory {
+  id: ID! # txHash-logIndex
+  
+  position: StakingPosition!
+  
+  action: StakingAction!
+  
+  txHash: String!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+  
+  amount: BigInt!
+  amountUSD: BigDecimal
+  
+  # For reward claims
+  rewardAmount: BigInt
+  rewardAmountUSD: BigDecimal
+  
+  createdAt: BigInt!
+}
+
+enum StakingAction {
+  STAKE
+  UNSTAKE
+  CLAIM_REWARDS
+  RESTAKE
+  COOLDOWN_START
+  COOLDOWN_CANCEL
+}
+
+# -----------------------------------------------------------------------------
+# VAULT POSITIONS (Yearn, Beefy, etc.)
+# -----------------------------------------------------------------------------
+
+"""
+Vault entity - Yield vault metadata
+"""
+type Vault {
+  id: ID! # Vault contract address
+  
+  # Vault Info
+  name: String
+  symbol: String
+  protocol: String! # "Yearn", "Beefy", etc.
+  vaultType: VaultType!
+  
+  # Underlying Asset
+  underlyingToken: String!
+  underlyingSymbol: String
+  underlyingDecimals: Int
+  
+  # Vault Token (shares)
+  vaultToken: String!
+  vaultDecimals: Int
+  
+  # Performance
+  apy: BigDecimal
+  apr: BigDecimal
+  pricePerShare: BigInt # In underlying token units
+  
+  # TVL
+  totalAssets: BigInt
+  totalAssetsUSD: BigDecimal
+  totalShares: BigInt
+  
+  # Fees
+  depositFee: BigDecimal
+  withdrawalFee: BigDecimal
+  performanceFee: BigDecimal
+  managementFee: BigDecimal
+  
+  # Status
+  isActive: Boolean!
+  
+  # Strategy
+  strategyAddress: String
+  strategyName: String
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  positions: [VaultPosition!]! @derivedFrom(field: "vault")
+}
+
+enum VaultType {
+  SINGLE_ASSET # Single token deposit
+  LP_VAULT # LP token vault
+  MULTI_ASSET # Multiple token deposit
+  LEVERAGED # Leveraged strategies
+  OTHER
+}
+
+"""
+VaultPosition entity - User's vault position
+"""
+type VaultPosition {
+  id: ID! # walletAddress-vaultAddress
+  
+  wallet: Wallet!
+  vault: Vault!
+  
+  # Position Status
+  status: PositionStatus!
+  
+  # Shares
+  shareBalance: BigInt!
+  
+  # Current Value
+  underlyingBalance: BigInt # shareBalance * pricePerShare
+  underlyingBalanceUSD: BigDecimal
+  
+  # Entry Info
+  entryTimestamp: BigInt!
+  entryTxHash: String!
+  entryShares: BigInt
+  entryUnderlyingAmount: BigInt
+  entryPricePerShare: BigInt
+  entryValueUSD: BigDecimal
+  
+  # Exit Info
+  exitTimestamp: BigInt
+  exitTxHash: String
+  exitShares: BigInt
+  exitUnderlyingAmount: BigInt
+  exitValueUSD: BigDecimal
+  
+  # Cumulative Stats
+  totalDeposited: BigInt! # Lifetime deposited (underlying)
+  totalWithdrawn: BigInt! # Lifetime withdrawn (underlying)
+  totalSharesMinted: BigInt!
+  totalSharesBurned: BigInt!
+  
+  # PnL
+  realizedPnLUSD: BigDecimal
+  unrealizedPnLUSD: BigDecimal
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+VaultPositionHistory entity - Historical vault events
+"""
+type VaultPositionHistory {
+  id: ID! # txHash-logIndex
+  
+  position: VaultPosition!
+  
+  action: VaultAction!
+  
+  txHash: String!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+  
+  # Amounts
+  shareAmount: BigInt!
+  underlyingAmount: BigInt!
+  underlyingAmountUSD: BigDecimal
+  
+  # Price at time of action
+  pricePerShare: BigInt
+  
+  createdAt: BigInt!
+}
+
+enum VaultAction {
+  DEPOSIT
+  WITHDRAW
+  HARVEST
+  MIGRATE
+}
+
+# -----------------------------------------------------------------------------
+# PERPETUAL / DERIVATIVES POSITIONS
+# -----------------------------------------------------------------------------
+
+"""
+PerpMarket entity - Perpetual trading market metadata
+"""
+type PerpMarket {
+  id: ID! # Market address or identifier
+  
+  # Market Info
+  protocol: String! # "GMX", "Perp", "dYdX", etc.
+  marketType: PerpMarketType!
+  
+  # Index/Asset
+  indexToken: String! # Token being traded (e.g., ETH, BTC)
+  indexTokenSymbol: String
+  
+  # Collateral
+  collateralToken: String!
+  collateralTokenSymbol: String
+  collateralDecimals: Int
+  
+  # Market Parameters
+  maxLeverage: BigDecimal # e.g., 50x
+  maintenanceMargin: BigDecimal # Maintenance margin requirement
+  fundingRate: BigDecimal # Current funding rate
+  lastFundingTimestamp: BigInt
+  
+  # Market Stats
+  openInterestLong: BigInt
+  openInterestShort: BigInt
+  openInterestLongUSD: BigDecimal
+  openInterestShortUSD: BigDecimal
+  totalVolume: BigInt
+  totalVolumeUSD: BigDecimal
+  totalTrades: BigInt!
+  
+  # Pricing
+  indexPrice: BigDecimal
+  markPrice: BigDecimal
+  lastPriceUpdate: BigInt
+  
+  # Status
+  isActive: Boolean!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+  
+  # Relations
+  positions: [PerpPosition!]! @derivedFrom(field: "market")
+  trades: [PerpTrade!]! @derivedFrom(field: "market")
+}
+
+enum PerpMarketType {
+  PERPETUAL
+  FUTURES
+  OPTIONS
+}
+
+"""
+PerpPosition entity - User's perpetual trading position
+"""
+type PerpPosition {
+  id: ID! # walletAddress-marketId or positionKey
+  
+  wallet: Wallet!
+  market: PerpMarket!
+  
+  # Position Status
+  status: PositionStatus!
+  
+  # Position Details
+  side: PositionSide! # LONG or SHORT
+  
+  # Size
+  size: BigInt! # Position size in index token
+  sizeUSD: BigDecimal
+  
+  # Collateral
+  collateral: BigInt!
+  collateralUSD: BigDecimal
+  
+  # Leverage
+  leverage: BigDecimal
+  
+  # Entry/Mark Prices
+  entryPrice: BigDecimal!
+  markPrice: BigDecimal
+  liquidationPrice: BigDecimal
+  
+  # PnL
+  unrealizedPnL: BigInt
+  unrealizedPnLUSD: BigDecimal
+  realizedPnL: BigInt
+  realizedPnLUSD: BigDecimal
+  
+  # Funding
+  accumulatedFunding: BigInt
+  accumulatedFundingUSD: BigDecimal
+  
+  # Fees
+  totalFeesPaid: BigInt
+  totalFeesPaidUSD: BigDecimal
+  
+  # Entry Info
+  entryTimestamp: BigInt!
+  entryTxHash: String!
+  
+  # Exit Info (if closed)
+  exitTimestamp: BigInt
+  exitTxHash: String
+  exitPrice: BigDecimal
+  closeReason: PositionCloseReason
+  
+  # Position Adjustments
+  increaseCount: Int!
+  decreaseCount: Int!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+enum PositionSide {
+  LONG
+  SHORT
+}
+
+enum PositionCloseReason {
+  USER_CLOSE
+  STOP_LOSS
+  TAKE_PROFIT
+  LIQUIDATION
+  ADL # Auto-Deleveraging
+}
+
+"""
+PerpTrade entity - Individual perpetual trade/order execution
+"""
+type PerpTrade {
+  id: ID! # txHash-logIndex
+  
+  wallet: Wallet!
+  market: PerpMarket!
+  position: PerpPosition
+  
+  # Trade Details
+  tradeType: PerpTradeType!
+  side: PositionSide!
+  
+  # Amounts
+  size: BigInt!
+  sizeUSD: BigDecimal
+  price: BigDecimal!
+  
+  # Collateral Change
+  collateralDelta: BigInt # Positive = added, negative = removed
+  collateralDeltaUSD: BigDecimal
+  
+  # Fees
+  fee: BigInt!
+  feeUSD: BigDecimal
+  
+  # PnL (for close trades)
+  realizedPnL: BigInt
+  realizedPnLUSD: BigDecimal
+  
+  # Execution Info
+  isLiquidation: Boolean!
+  liquidator: String # Address of liquidator if liquidation
+  
+  # Transaction Info
+  txHash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  
+  createdAt: BigInt!
+}
+
+enum PerpTradeType {
+  OPEN_LONG
+  OPEN_SHORT
+  CLOSE_LONG
+  CLOSE_SHORT
+  INCREASE_LONG
+  INCREASE_SHORT
+  DECREASE_LONG
+  DECREASE_SHORT
+  LIQUIDATION
+}
+
+"""
+PerpOrder entity - Pending limit/trigger orders
+"""
+type PerpOrder {
+  id: ID! # Order ID or hash
+  
+  wallet: Wallet!
+  market: PerpMarket!
+  
+  # Order Details
+  orderType: PerpOrderType!
+  side: PositionSide!
+  
+  # Size & Price
+  size: BigInt!
+  sizeUSD: BigDecimal
+  triggerPrice: BigDecimal!
+  acceptablePrice: BigDecimal # Max/min acceptable execution price
+  
+  # Collateral
+  collateral: BigInt
+  
+  # Status
+  status: OrderStatus!
+  
+  # Execution
+  executedPrice: BigDecimal
+  executedTimestamp: BigInt
+  executedTxHash: String
+  
+  # Timestamps
+  createdTimestamp: BigInt!
+  createdTxHash: String!
+  expiryTimestamp: BigInt
+  cancelledTimestamp: BigInt
+  cancelledTxHash: String
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+enum PerpOrderType {
+  MARKET
+  LIMIT
+  STOP_LOSS
+  TAKE_PROFIT
+  STOP_LIMIT
+  TRAILING_STOP
+}
+
+enum OrderStatus {
+  PENDING
+  EXECUTED
+  CANCELLED
+  EXPIRED
+}
+
+"""
+PerpFundingPayment entity - Funding rate payments
+"""
+type PerpFundingPayment {
+  id: ID! # txHash-logIndex or positionId-timestamp
+  
+  wallet: Wallet!
+  position: PerpPosition!
+  market: PerpMarket!
+  
+  # Funding Details
+  fundingRate: BigDecimal!
+  payment: BigInt! # Positive = received, negative = paid
+  paymentUSD: BigDecimal
+  
+  # Position Size at Time
+  positionSize: BigInt!
+  
+  timestamp: BigInt!
+  txHash: String
+  
+  createdAt: BigInt!
+}
+
+"""
+PerpLiquidation entity - Detailed liquidation records
+"""
+type PerpLiquidation {
+  id: ID! # txHash-logIndex
+  
+  wallet: Wallet! # Liquidated trader
+  position: PerpPosition!
+  market: PerpMarket!
+  
+  # Liquidation Details
+  liquidator: String!
+  
+  # Size Liquidated
+  sizeLiquidated: BigInt!
+  sizeLiquidatedUSD: BigDecimal
+  
+  # Prices
+  markPriceAtLiquidation: BigDecimal!
+  liquidationPrice: BigDecimal!
+  
+  # Collateral
+  collateralLost: BigInt!
+  collateralLostUSD: BigDecimal
+  
+  # Fees/Penalties
+  liquidationFee: BigInt
+  liquidationFeeUSD: BigDecimal
+  liquidatorReward: BigInt
+  liquidatorRewardUSD: BigDecimal
+  
+  # Transaction Info
+  txHash: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  
+  createdAt: BigInt!
+}
+
+"""
+PerpDailyStats entity - Daily aggregated perp trading stats per wallet
+"""
+type PerpDailyStats {
+  id: ID! # walletAddress-YYYY-MM-DD
+  
+  wallet: Wallet!
+  date: String!
+  timestamp: BigInt!
+  
+  # Trading Activity
+  tradeCount: Int!
+  volumeUSD: BigDecimal!
+  
+  # PnL
+  realizedPnLUSD: BigDecimal!
+  
+  # Fees
+  feesPaidUSD: BigDecimal!
+  
+  # Funding
+  fundingPaidUSD: BigDecimal!
+  fundingReceivedUSD: BigDecimal!
+  netFundingUSD: BigDecimal!
+  
+  # Liquidations
+  liquidationCount: Int!
+  liquidationLossUSD: BigDecimal!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+# -----------------------------------------------------------------------------
+# COMMON DEFI ENUMS
+# -----------------------------------------------------------------------------
+
+enum PositionStatus {
+  ACTIVE
+  CLOSED
+  LIQUIDATED
+}
+
+# =============================================================================
+# ACTIVITY AGGREGATION ENTITIES (for charts)
+# =============================================================================
+
+"""
+DailyActivity entity - Daily aggregated metrics per wallet
+"""
+type DailyActivity {
+  id: ID! # walletAddress-YYYY-MM-DD
+  
+  wallet: Wallet!
+  date: String! # YYYY-MM-DD format
+  timestamp: BigInt! # Start of day timestamp
+  
+  # Transaction Counts
+  transactionCount: Int!
+  transactionsIn: Int!
+  transactionsOut: Int!
+  
+  # Volume
+  volumeETH: BigDecimal!
+  volumeUSD: BigDecimal!
+  
+  # Gas
+  gasUsed: BigInt!
+  feesSpent: BigInt!
+  
+  # Trades
+  tradeCount: Int!
+  tradeVolumeUSD: BigDecimal!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+WeeklyActivity entity - Weekly aggregated metrics per wallet
+"""
+type WeeklyActivity {
+  id: ID! # walletAddress-YYYY-WW (ISO week)
+  
+  wallet: Wallet!
+  weekStart: String! # YYYY-MM-DD of week start
+  year: Int!
+  week: Int! # ISO week number
+  
+  # Transaction Counts
+  transactionCount: Int!
+  transactionsIn: Int!
+  transactionsOut: Int!
+  
+  # Volume
+  volumeETH: BigDecimal!
+  volumeUSD: BigDecimal!
+  
+  # Gas
+  gasUsed: BigInt!
+  feesSpent: BigInt!
+  
+  # Trades
+  tradeCount: Int!
+  tradeVolumeUSD: BigDecimal!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+MonthlyActivity entity - Monthly aggregated metrics per wallet
+"""
+type MonthlyActivity {
+  id: ID! # walletAddress-YYYY-MM
+  
+  wallet: Wallet!
+  monthStart: String! # YYYY-MM-DD of month start
+  year: Int!
+  month: Int!
+  
+  # Transaction Counts
+  transactionCount: Int!
+  transactionsIn: Int!
+  transactionsOut: Int!
+  
+  # Volume
+  volumeETH: BigDecimal!
+  volumeUSD: BigDecimal!
+  
+  # Gas
+  gasUsed: BigInt!
+  feesSpent: BigInt!
+  
+  # Trades
+  tradeCount: Int!
+  tradeVolumeUSD: BigDecimal!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+# =============================================================================
+# USDM SPECIFIC ACTIVITY (for USDM chart)
+# =============================================================================
+
+"""
+DailyUSDMActivity entity - Daily USDM transaction metrics per wallet
+"""
+type DailyUSDMActivity {
+  id: ID! # walletAddress-YYYY-MM-DD
+  
+  wallet: Wallet!
+  date: String!
+  timestamp: BigInt!
+  
+  transactionCount: Int!
+  volumeUSDM: BigDecimal!
+  
+  # Breakdown
+  transfersIn: Int!
+  transfersOut: Int!
+  amountIn: BigInt!
+  amountOut: BigInt!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+WeeklyUSDMActivity entity - Weekly USDM metrics
+"""
+type WeeklyUSDMActivity {
+  id: ID! # walletAddress-YYYY-WW
+  
+  wallet: Wallet!
+  weekStart: String!
+  year: Int!
+  week: Int!
+  
+  transactionCount: Int!
+  volumeUSDM: BigDecimal!
+  transfersIn: Int!
+  transfersOut: Int!
+  amountIn: BigInt!
+  amountOut: BigInt!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+"""
+MonthlyUSDMActivity entity - Monthly USDM metrics
+"""
+type MonthlyUSDMActivity {
+  id: ID! # walletAddress-YYYY-MM
+  
+  wallet: Wallet!
+  monthStart: String!
+  year: Int!
+  month: Int!
+  
+  transactionCount: Int!
+  volumeUSDM: BigDecimal!
+  transfersIn: Int!
+  transfersOut: Int!
+  amountIn: BigInt!
+  amountOut: BigInt!
+  
+  createdAt: BigInt!
+  updatedAt: BigInt!
+}
+
+# =============================================================================
+# GLOBAL STATS (Optional - for dashboard overview)
+# =============================================================================
+
+"""
+GlobalStats entity - Network-wide aggregated statistics
+"""
+type GlobalStats {
+  id: ID! # "global"
+  
+  totalWallets: BigInt!
+  totalTransactions: BigInt!
+  totalTrades: BigInt!
+  totalBridgeTransactions: BigInt!
+  
+  totalVolumeETH: BigDecimal!
+  totalVolumeUSD: BigDecimal!
+  
+  totalGasUsed: BigInt!
+  totalFeesSpent: BigInt!
+  
+  updatedAt: BigInt!
+}
+

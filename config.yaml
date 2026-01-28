@@ -1,0 +1,531 @@
+# MegaETH Wallet Tracker - Envio HyperIndex Configuration
+# Docs: https://docs.envio.dev/docs/HyperIndex/configuration
+
+name: megaeth-wallet-indexer
+description: Production wallet tracker for MegaETH L2 - tracks transactions, tokens, NFTs, trades, and activity
+
+contracts:
+  # =============================================================================
+  # ERC20 Token Transfers (including USDM)
+  # =============================================================================
+  - name: ERC20
+    handler: src/handlers/ERC20Handler.ts
+    events:
+      - event: Transfer(address indexed from, address indexed to, uint256 value)
+        requiredEntities:
+          - name: Wallet
+          - name: Token
+          - name: TokenBalance
+          - name: DailyActivity
+          - name: DailyUSDMActivity
+
+  # =============================================================================
+  # ERC721 NFT Transfers
+  # =============================================================================
+  - name: ERC721
+    handler: src/handlers/ERC721Handler.ts
+    events:
+      - event: Transfer(address indexed from, address indexed to, uint256 indexed tokenId)
+        requiredEntities:
+          - name: Wallet
+          - name: NFTCollection
+          - name: NFT
+          - name: NFTBalance
+
+  # =============================================================================
+  # ERC1155 Multi-Token Transfers
+  # =============================================================================
+  - name: ERC1155
+    handler: src/handlers/ERC1155Handler.ts
+    events:
+      - event: TransferSingle(address indexed operator, address indexed from, address indexed to, uint256 id, uint256 value)
+        requiredEntities:
+          - name: Wallet
+          - name: NFTCollection
+          - name: NFT
+          - name: NFTBalance
+      - event: TransferBatch(address indexed operator, address indexed from, address indexed to, uint256[] ids, uint256[] values)
+        requiredEntities:
+          - name: Wallet
+          - name: NFTCollection
+          - name: NFT
+          - name: NFTBalance
+
+  # =============================================================================
+  # DEX Swap Events (Uniswap V2/V3 style)
+  # =============================================================================
+  - name: UniswapV2Pair
+    handler: src/handlers/DEXHandler.ts
+    events:
+      - event: Swap(address indexed sender, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out, address indexed to)
+        requiredEntities:
+          - name: Wallet
+          - name: Trade
+          - name: DailyActivity
+
+  - name: UniswapV3Pool
+    handler: src/handlers/DEXHandler.ts
+    events:
+      - event: Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)
+        requiredEntities:
+          - name: Wallet
+          - name: Trade
+          - name: DailyActivity
+
+  # =============================================================================
+  # DEFI: Liquidity Position Events
+  # =============================================================================
+  
+  # Uniswap V2 LP Events
+  - name: UniswapV2Pair_LP
+    handler: src/handlers/LiquidityHandler.ts
+    events:
+      - event: Mint(address indexed sender, uint256 amount0, uint256 amount1)
+        requiredEntities:
+          - name: Wallet
+          - name: LiquidityPool
+          - name: LiquidityPosition
+      - event: Burn(address indexed sender, uint256 amount0, uint256 amount1, address indexed to)
+        requiredEntities:
+          - name: Wallet
+          - name: LiquidityPool
+          - name: LiquidityPosition
+      - event: Sync(uint112 reserve0, uint112 reserve1)
+        requiredEntities:
+          - name: LiquidityPool
+
+  # Uniswap V3 NFT Position Manager
+  - name: UniswapV3PositionManager
+    handler: src/handlers/LiquidityHandler.ts
+    events:
+      - event: IncreaseLiquidity(uint256 indexed tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)
+        requiredEntities:
+          - name: Wallet
+          - name: LiquidityPool
+          - name: LiquidityPosition
+      - event: DecreaseLiquidity(uint256 indexed tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)
+        requiredEntities:
+          - name: Wallet
+          - name: LiquidityPool
+          - name: LiquidityPosition
+      - event: Collect(uint256 indexed tokenId, address recipient, uint256 amount0, uint256 amount1)
+        requiredEntities:
+          - name: Wallet
+          - name: LiquidityPosition
+      - event: Transfer(address indexed from, address indexed to, uint256 indexed tokenId)
+        requiredEntities:
+          - name: Wallet
+          - name: LiquidityPosition
+
+  # =============================================================================
+  # DEFI: Lending Protocol Events (Aave V3 style)
+  # =============================================================================
+  - name: AaveV3Pool
+    handler: src/handlers/LendingHandler.ts
+    events:
+      - event: Supply(address indexed reserve, address user, address indexed onBehalfOf, uint256 amount, uint16 indexed referralCode)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingProtocol
+          - name: LendingMarket
+          - name: LendingPosition
+      - event: Withdraw(address indexed reserve, address indexed user, address indexed to, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingMarket
+          - name: LendingPosition
+      - event: Borrow(address indexed reserve, address user, address indexed onBehalfOf, uint256 amount, uint8 interestRateMode, uint256 borrowRate, uint16 indexed referralCode)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingMarket
+          - name: LendingPosition
+      - event: Repay(address indexed reserve, address indexed user, address indexed repayer, uint256 amount, bool useATokens)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingMarket
+          - name: LendingPosition
+      - event: LiquidationCall(address indexed collateralAsset, address indexed debtAsset, address indexed user, uint256 debtToCover, uint256 liquidatedCollateralAmount, address liquidator, bool receiveAToken)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingPosition
+      - event: ReserveUsedAsCollateralEnabled(address indexed reserve, address indexed user)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingPosition
+      - event: ReserveUsedAsCollateralDisabled(address indexed reserve, address indexed user)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingPosition
+
+  # Compound V3 (Comet) style
+  - name: CompoundV3Comet
+    handler: src/handlers/LendingHandler.ts
+    events:
+      - event: Supply(address indexed from, address indexed dst, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingMarket
+          - name: LendingPosition
+      - event: Withdraw(address indexed src, address indexed to, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingMarket
+          - name: LendingPosition
+      - event: SupplyCollateral(address indexed from, address indexed dst, address indexed asset, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingPosition
+      - event: WithdrawCollateral(address indexed src, address indexed to, address indexed asset, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingPosition
+      - event: AbsorbCollateral(address indexed absorber, address indexed borrower, address indexed asset, uint256 collateralAbsorbed, uint256 usdValue)
+        requiredEntities:
+          - name: Wallet
+          - name: LendingPosition
+
+  # =============================================================================
+  # DEFI: Staking Events
+  # =============================================================================
+  
+  # Generic Staking Pool (MasterChef style)
+  - name: StakingPool
+    handler: src/handlers/StakingHandler.ts
+    events:
+      - event: Deposit(address indexed user, uint256 indexed pid, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPool
+          - name: StakingPosition
+      - event: Withdraw(address indexed user, uint256 indexed pid, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPool
+          - name: StakingPosition
+      - event: EmergencyWithdraw(address indexed user, uint256 indexed pid, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPosition
+
+  # Single-pool staking (common pattern)
+  - name: SingleStakingPool
+    handler: src/handlers/StakingHandler.ts
+    events:
+      - event: Staked(address indexed user, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPool
+          - name: StakingPosition
+      - event: Withdrawn(address indexed user, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPosition
+      - event: RewardPaid(address indexed user, uint256 reward)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPosition
+
+  # Liquid Staking (Lido style)
+  - name: LiquidStaking
+    handler: src/handlers/StakingHandler.ts
+    events:
+      - event: Submitted(address indexed sender, uint256 amount, address referral)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPool
+          - name: StakingPosition
+      - event: Transfer(address indexed from, address indexed to, uint256 value)
+        requiredEntities:
+          - name: Wallet
+          - name: StakingPosition
+
+  # =============================================================================
+  # DEFI: Vault Events (Yearn/ERC4626 style)
+  # =============================================================================
+  - name: ERC4626Vault
+    handler: src/handlers/VaultHandler.ts
+    events:
+      - event: Deposit(address indexed sender, address indexed owner, uint256 assets, uint256 shares)
+        requiredEntities:
+          - name: Wallet
+          - name: Vault
+          - name: VaultPosition
+      - event: Withdraw(address indexed sender, address indexed receiver, address indexed owner, uint256 assets, uint256 shares)
+        requiredEntities:
+          - name: Wallet
+          - name: Vault
+          - name: VaultPosition
+
+  # Yearn V2 Vault
+  - name: YearnVault
+    handler: src/handlers/VaultHandler.ts
+    events:
+      - event: Deposit(address indexed recipient, uint256 shares, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: Vault
+          - name: VaultPosition
+      - event: Withdraw(address indexed recipient, uint256 shares, uint256 amount)
+        requiredEntities:
+          - name: Wallet
+          - name: Vault
+          - name: VaultPosition
+      - event: StrategyReported(address indexed strategy, uint256 gain, uint256 loss, uint256 debtPaid, uint256 totalGain, uint256 totalLoss, uint256 totalDebt, uint256 debtAdded, uint256 debtRatio)
+        requiredEntities:
+          - name: Vault
+
+  # =============================================================================
+  # DEFI: Perpetual/Derivatives Events
+  # =============================================================================
+  
+  # GMX V2 Style Perpetuals
+  - name: GMXPositionRouter
+    handler: src/handlers/PerpHandler.ts
+    events:
+      - event: IncreasePosition(bytes32 indexed key, address account, address collateralToken, address indexToken, uint256 collateralDelta, uint256 sizeDelta, bool isLong, uint256 price, uint256 fee)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpMarket
+          - name: PerpPosition
+          - name: PerpTrade
+      - event: DecreasePosition(bytes32 indexed key, address account, address collateralToken, address indexToken, uint256 collateralDelta, uint256 sizeDelta, bool isLong, uint256 price, uint256 fee, int256 realisedPnl)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpMarket
+          - name: PerpPosition
+          - name: PerpTrade
+      - event: LiquidatePosition(bytes32 indexed key, address account, address collateralToken, address indexToken, bool isLong, uint256 size, uint256 collateral, uint256 reserveAmount, int256 realisedPnl, uint256 markPrice)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpMarket
+          - name: PerpPosition
+          - name: PerpLiquidation
+
+  # GMX V2 Event Emitter (newer style)
+  - name: GMXEventEmitter
+    handler: src/handlers/PerpHandler.ts
+    events:
+      - event: PositionIncrease(bytes32 indexed positionKey, address indexed account, address indexed market, address collateralToken, bool isLong, uint256 executionPrice, uint256 sizeDeltaUsd, uint256 sizeDeltaInTokens, int256 collateralDeltaAmount, int256 priceImpactUsd, bytes32 orderKey, bytes32 orderType)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpMarket
+          - name: PerpPosition
+          - name: PerpTrade
+      - event: PositionDecrease(bytes32 indexed positionKey, address indexed account, address indexed market, address collateralToken, bool isLong, uint256 executionPrice, uint256 sizeDeltaUsd, uint256 sizeDeltaInTokens, int256 collateralDeltaAmount, int256 priceImpactUsd, int256 pnlUsd, bytes32 orderKey, bytes32 orderType)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpMarket
+          - name: PerpPosition
+          - name: PerpTrade
+
+  # Perpetual Protocol / Clearing House style
+  - name: PerpClearingHouse
+    handler: src/handlers/PerpHandler.ts
+    events:
+      - event: PositionChanged(address indexed trader, address indexed baseToken, int256 exchangedPositionSize, int256 exchangedPositionNotional, uint256 fee, int256 openNotional, int256 realizedPnl, uint256 sqrtPriceAfterX96)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpMarket
+          - name: PerpPosition
+          - name: PerpTrade
+      - event: PositionLiquidated(address indexed trader, address indexed baseToken, uint256 positionNotional, uint256 positionSize, uint256 liquidationFee, address liquidator)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpPosition
+          - name: PerpLiquidation
+      - event: FundingPaymentSettled(address indexed trader, address indexed baseToken, int256 fundingPayment)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpPosition
+          - name: PerpFundingPayment
+
+  # Generic Order Events
+  - name: PerpOrderBook
+    handler: src/handlers/PerpHandler.ts
+    events:
+      - event: OrderCreated(bytes32 indexed orderKey, address indexed account, address market, uint256 sizeDelta, uint256 triggerPrice, bool isLong, uint8 orderType)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpOrder
+      - event: OrderExecuted(bytes32 indexed orderKey, address indexed account, uint256 executionPrice)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpOrder
+      - event: OrderCancelled(bytes32 indexed orderKey, address indexed account, string reason)
+        requiredEntities:
+          - name: Wallet
+          - name: PerpOrder
+
+  # =============================================================================
+  # Bridge Events (Standard L2 Bridge)
+  # =============================================================================
+  - name: L2Bridge
+    handler: src/handlers/BridgeHandler.ts
+    events:
+      - event: DepositFinalized(address indexed l1Token, address indexed l2Token, address indexed from, address to, uint256 amount, bytes extraData)
+        requiredEntities:
+          - name: Wallet
+          - name: BridgeTransaction
+      - event: WithdrawalInitiated(address indexed l1Token, address indexed l2Token, address indexed from, address to, uint256 amount, bytes extraData)
+        requiredEntities:
+          - name: Wallet
+          - name: BridgeTransaction
+
+  # =============================================================================
+  # Native ETH Bridge (for bridged ETH tracking)
+  # =============================================================================
+  - name: ETHBridge
+    handler: src/handlers/BridgeHandler.ts
+    events:
+      - event: ETHDepositInitiated(address indexed from, address indexed to, uint256 amount, bytes extraData)
+        requiredEntities:
+          - name: Wallet
+          - name: BridgeTransaction
+      - event: ETHBridgeFinalized(address indexed from, address indexed to, uint256 amount, bytes extraData)
+        requiredEntities:
+          - name: Wallet
+          - name: BridgeTransaction
+
+networks:
+  # =============================================================================
+  # MegaETH L2 Configuration
+  # =============================================================================
+  - id: 6342  # MegaETH chain ID - verify this is correct
+    start_block: 0
+    # Use HyperSync if available for faster indexing, fallback to RPC
+    hypersync_config:
+      url: ${MEGAETH_HYPERSYNC_URL}  # Set if Envio supports MegaETH HyperSync
+    rpc_config:
+      url: ${MEGAETH_RPC_URL}
+      # Production RPC settings
+      sync_config:
+        initial_block_interval: 1000
+        backoff_multiplicative: 0.8
+        acceleration_additive: 200
+        interval_ceiling: 10000
+        backoff_millis: 5000
+        query_timeout_millis: 30000
+    contracts:
+      # ERC20 - Index all token transfers (wildcard)
+      - name: ERC20
+        address:
+          - "*"  # Wildcard to capture all ERC20 transfers
+        
+      # ERC721 - Index all NFT transfers (wildcard)
+      - name: ERC721
+        address:
+          - "*"
+          
+      # ERC1155 - Index all multi-token transfers (wildcard)
+      - name: ERC1155
+        address:
+          - "*"
+          
+      # DEX Pairs - Add specific DEX factory/pair addresses when known
+      - name: UniswapV2Pair
+        address:
+          - "*"  # Or specify known DEX pair addresses
+          
+      - name: UniswapV3Pool
+        address:
+          - "*"  # Or specify known pool addresses
+          
+      # Bridge contracts - Replace with actual MegaETH bridge addresses
+      - name: L2Bridge
+        address:
+          - ${MEGAETH_L2_BRIDGE_ADDRESS}
+          
+      - name: ETHBridge
+        address:
+          - ${MEGAETH_ETH_BRIDGE_ADDRESS}
+          
+      # =============================================================================
+      # DeFi Protocol Contracts (add specific addresses when known)
+      # =============================================================================
+      
+      # Liquidity Pools
+      - name: UniswapV2Pair_LP
+        address:
+          - "*"  # Or specify known pair addresses
+          
+      - name: UniswapV3PositionManager
+        address:
+          - ${UNISWAP_V3_POSITION_MANAGER}
+          
+      # Lending Protocols
+      - name: AaveV3Pool
+        address:
+          - ${AAVE_V3_POOL_ADDRESS}
+          
+      - name: CompoundV3Comet
+        address:
+          - ${COMPOUND_V3_COMET_ADDRESS}
+          
+      # Staking Pools
+      - name: StakingPool
+        address:
+          - "*"  # Or specify known staking contracts
+          
+      - name: SingleStakingPool
+        address:
+          - "*"
+          
+      - name: LiquidStaking
+        address:
+          - ${LIQUID_STAKING_ADDRESS}
+          
+      # Vaults
+      - name: ERC4626Vault
+        address:
+          - "*"  # Or specify known vault addresses
+          
+      - name: YearnVault
+        address:
+          - "*"
+          
+      # Perpetual Protocols
+      - name: GMXPositionRouter
+        address:
+          - ${GMX_POSITION_ROUTER}
+          
+      - name: GMXEventEmitter
+        address:
+          - ${GMX_EVENT_EMITTER}
+          
+      - name: PerpClearingHouse
+        address:
+          - ${PERP_CLEARING_HOUSE}
+          
+      - name: PerpOrderBook
+        address:
+          - ${PERP_ORDER_BOOK}
+
+# =============================================================================
+# Indexer Settings
+# =============================================================================
+unordered_multichain_mode: false
+event_decoder: viem
+field_selection:
+  transaction_fields:
+    - hash
+    - from
+    - to
+    - value
+    - gas
+    - gasPrice
+    - maxFeePerGas
+    - maxPriorityFeePerGas
+    - input
+    - nonce
+    - transactionIndex
+  block_fields:
+    - number
+    - timestamp
+    - hash
+
+# Enable raw events for transaction tracking
+raw_events: true
+
+# Rollback configuration for L2 reorg handling
+rollback_enabled: true
+
